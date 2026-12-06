@@ -1,0 +1,18 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "audit-rag-vault"
+version = "1.0.0"
+description = "Internal audit workpaper conversational RAG with project-team clearance ACL pre-filtering and revision expiry invalidation."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+audit-rag-vault = "audit_rag_vault.cli:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

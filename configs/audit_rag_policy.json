@@ -1,0 +1,44 @@
+{
+  "policy_version": "2026.12.1",
+  "chunking": {
+    "max_chars": 260,
+    "overlap_chars": 40,
+    "min_chunk_chars": 24,
+    "preserve_subject_codes": true
+  },
+  "beam_rewrite": {
+    "beam_width": 4,
+    "max_terms": 10,
+    "length_penalty_alpha": 0.7,
+    "no_repeat_ngram_size": 2,
+    "min_rewrite_terms": 3
+  },
+  "clearance": {
+    "levels": {
+      "PUBLIC": 0,
+      "INTERNAL": 1,
+      "CONFIDENTIAL": 2,
+      "CORE_WORKPAPER": 3
+    },
+    "strict_half_open_window": true,
+    "deny_on_missing_grant": true
+  },
+  "retrieval": {
+    "bm25_k1": 1.5,
+    "bm25_b": 0.75,
+    "rrf_k": 60,
+    "lexical_weight": 0.55,
+    "semantic_weight": 0.45,
+    "embedding_dim": 64,
+    "ips_gamma": 0.65,
+    "top_k": 5,
+    "cache_max_entries": 256
+  },
+  "verification": {
+    "default_temperature": 1.85,
+    "min_grounded_prob": 0.52,
+    "ood_energy_threshold": -0.38,
+    "min_token_overlap": 0.22,
+    "strict_numeric_match": true
+  }
+}

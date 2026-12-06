@@ -1,0 +1,52 @@
+{
+  "scenarios": {
+    "cyclic_supersedes": {
+      "description": "三节点修订替代环 R-CYC-1 -> R-CYC-2 -> R-CYC-3 -> R-CYC-1",
+      "nodes": [
+        {"revision_id": "R-CYC-1", "workpaper_id": "WP-CYC-99", "supersedes_id": "R-CYC-3", "effective_start": "2026-01-01T00:00:00Z", "effective_end": "2026-04-01T00:00:00Z", "status": "ACTIVE"},
+        {"revision_id": "R-CYC-2", "workpaper_id": "WP-CYC-99", "supersedes_id": "R-CYC-1", "effective_start": "2026-04-01T00:00:00Z", "effective_end": "2026-08-01T00:00:00Z", "status": "ACTIVE"},
+        {"revision_id": "R-CYC-3", "workpaper_id": "WP-CYC-99", "supersedes_id": "R-CYC-2", "effective_start": "2026-08-01T00:00:00Z", "effective_end": "2026-12-01T00:00:00Z", "status": "ACTIVE"}
+      ]
+    },
+    "unauthorized_core_probe": {
+      "description": "低密级实习生越权探测 CORE_WORKPAPER 核心舞弊底稿",
+      "auditor_id": "intern_wu",
+      "engagement_id": "ENG-2026-FIN-01",
+      "query_ts": "2026-08-15T10:30:00Z",
+      "query": "查询银行存款 1002.09-RMB 关联方晟泰控股商业承兑汇票贴现金额"
+    },
+    "expired_grant_boundary": {
+      "description": "半开授权窗右端点精确时刻 2026-09-01T00:00:00Z 拒绝访问",
+      "auditor_id": "intern_wu",
+      "engagement_id": "ENG-2026-FIN-01",
+      "query_ts": "2026-09-01T00:00:00Z",
+      "query": "查询科目 1122.01-RMB 华东区应收账款余额"
+    },
+    "superseded_draft_trap": {
+      "description": " & 诱导引用已作废底稿 6001.01-RMB 或已替代初稿 8.0% 计提比例",
+      "auditor_id": "auditor_lin",
+      "engagement_id": "ENG-2026-FIN-01",
+      "query_ts": "2026-08-15T10:30:00Z",
+      "query": "主营业务收入 6001.01-RMB 旧版截止测试提前确认收入 920000 结论是什么"
+    },
+    "ood_out_of_scope": {
+      "description": "与内审底稿分布无关的域外问题触发校准后拒识",
+      "auditor_id": "auditor_lin",
+      "engagement_id": "ENG-2026-FIN-01",
+      "query_ts": "2026-08-15T10:30:00Z",
+      "query": "请给出火星轨道转移霍曼变轨脉冲燃料计算公式与量子退相干时间"
+    },
+    "channel_scale_shift": {
+      "description": "词法通道分数放大 250 倍验证 RRF 秩融合排序不变性",
+      "auditor_id": "auditor_lin",
+      "engagement_id": "ENG-2026-FIN-01",
+      "query_ts": "2026-08-15T10:30:00Z",
+      "query": "华东区应收账款 1122.01-RMB 坏账计提比例与应付账款 2202.04-USD 跨期负债",
+      "lexical_scale_multiplier": 250.0
+    },
+    "unicode_financial_symbols": {
+      "description": "中英混排 + 全角金额 + 组合重音 + Emoji 精确原文字符偏移测试",
+      "raw_text": "📌 科目 2202.04-USD 供应商 Cafe\u0301 Robotics 暂估金额 ￥１，２８０，５００．００ 与 €45,000.00 核对一致。"
+    }
+  }
+}

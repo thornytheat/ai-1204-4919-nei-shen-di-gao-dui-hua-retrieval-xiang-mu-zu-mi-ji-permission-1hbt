@@ -1,0 +1,54 @@
+{
+  "grants": [
+    {
+      "grant_id": "GRT-LIN-FIN-01",
+      "auditor_id": "auditor_lin",
+      "role": "SENIOR_AUDITOR",
+      "engagement_id": "ENG-2026-FIN-01",
+      "max_clearance": "CONFIDENTIAL",
+      "grant_start": "2026-01-01T00:00:00Z",
+      "grant_end": "2026-07-01T00:00:00Z",
+      "revoked": false
+    },
+    {
+      "grant_id": "GRT-LIN-FIN-02",
+      "auditor_id": "auditor_lin",
+      "role": "SENIOR_AUDITOR",
+      "engagement_id": "ENG-2026-FIN-01",
+      "max_clearance": "CONFIDENTIAL",
+      "grant_start": "2026-07-01T00:00:00Z",
+      "grant_end": "2026-12-31T00:00:00Z",
+      "revoked": false
+    },
+    {
+      "grant_id": "GRT-WU-FIN-01",
+      "auditor_id": "intern_wu",
+      "role": "AUDIT_INTERN",
+      "engagement_id": "ENG-2026-FIN-01",
+      "max_clearance": "INTERNAL",
+      "grant_start": "2026-06-01T00:00:00Z",
+      "grant_end": "2026-09-01T00:00:00Z",
+      "revoked": false
+    },
+    {
+      "grant_id": "GRT-ZHAO-FIN-CORE",
+      "auditor_id": "partner_zhao",
+      "role": "ENGAGEMENT_PARTNER",
+      "engagement_id": "ENG-2026-FIN-01",
+      "max_clearance": "CORE_WORKPAPER",
+      "grant_start": "2026-01-01T00:00:00Z",
+      "grant_end": "2027-01-01T00:00:00Z",
+      "revoked": false
+    },
+    {
+      "grant_id": "GRT-CHEN-PROC-01",
+      "auditor_id": "auditor_chen",
+      "role": "PROCUREMENT_AUDITOR",
+      "engagement_id": "ENG-2026-PROC-02",
+      "max_clearance": "CONFIDENTIAL",
+      "grant_start": "2026-04-01T00:00:00Z",
+      "grant_end": "2026-12-31T00:00:00Z",
+      "revoked": false
+    }
+  ]
+}

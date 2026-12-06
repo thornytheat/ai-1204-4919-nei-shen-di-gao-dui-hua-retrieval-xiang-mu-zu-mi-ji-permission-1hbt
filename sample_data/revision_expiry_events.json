@@ -1,0 +1,39 @@
+{
+  "revision_updates": [
+    {
+      "event_id": "EVT-REV-001",
+      "action": "SUPERSEDE",
+      "new_revision": {
+        "revision_id": "REV-AR-101-V3",
+        "workpaper_id": "WP-AR-101",
+        "engagement_id": "ENG-2026-FIN-01",
+        "title": "华东区应收账款账龄与坏账计提核查底稿（复核修订版）",
+        "clearance_level": "INTERNAL",
+        "status": "ACTIVE",
+        "supersedes_id": "REV-AR-101-V2",
+        "effective_start": "2026-09-01T00:00:00Z",
+        "effective_end": "2027-01-01T00:00:00Z",
+        "historical_exposure_rank": 5,
+        "content": "科目代码 1122.01-RMB（应收账款-华东大区）二轮复核确认最终余额 ￥1,260,000.00，超期90天金额调减至 ￥195,000.00，坏账计提比例 15.0%，补提准备 ￥29,250.00。"
+      }
+    }
+  ],
+  "conflict_probes": [
+    {
+      "event_id": "EVT-OVERLAP-001",
+      "description": "同一底稿 WP-AP-204 生效时间窗与 V1 重叠",
+      "candidate_revision": {
+        "revision_id": "REV-AP-204-OVERLAP",
+        "workpaper_id": "WP-AP-204",
+        "engagement_id": "ENG-2026-FIN-01",
+        "title": "应付账款暂估重叠版本测试",
+        "clearance_level": "CONFIDENTIAL",
+        "status": "ACTIVE",
+        "supersedes_id": null,
+        "effective_start": "2026-06-01T00:00:00Z",
+        "effective_end": "2026-10-01T00:00:00Z",
+        "content": "重叠生效窗冲突测试底稿。"
+      }
+    }
+  ]
+}

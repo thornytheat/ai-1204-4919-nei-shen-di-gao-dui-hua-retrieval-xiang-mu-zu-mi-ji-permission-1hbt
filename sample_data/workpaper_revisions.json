@@ -1,0 +1,95 @@
+{
+  "workpapers": [
+    {
+      "revision_id": "REV-AR-101-V1",
+      "workpaper_id": "WP-AR-101",
+      "engagement_id": "ENG-2026-FIN-01",
+      "title": "华东区应收账款账龄与坏账计提核查底稿（初稿）",
+      "clearance_level": "INTERNAL",
+      "status": "SUPERSEDED",
+      "supersedes_id": null,
+      "effective_start": "2026-01-01T00:00:00Z",
+      "effective_end": "2026-06-01T00:00:00Z",
+      "historical_exposure_rank": 1,
+      "content": "科目代码 1122.01-RMB（应收账款-华东大区）初稿抽盘余额 ￥1,420,000.00，超期90天未回款合计 ￥380,000.00。经初审建议按 8.0% 计提坏账准备，待客户对账函回传后复核调整。"
+    },
+    {
+      "revision_id": "REV-AR-101-V2",
+      "workpaper_id": "WP-AR-101",
+      "engagement_id": "ENG-2026-FIN-01",
+      "title": "华东区应收账款账龄与坏账计提核查底稿（定稿）",
+      "clearance_level": "INTERNAL",
+      "status": "ACTIVE",
+      "supersedes_id": "REV-AR-101-V1",
+      "effective_start": "2026-06-01T00:00:00Z",
+      "effective_end": "2027-01-01T00:00:00Z",
+      "historical_exposure_rank": 6,
+      "content": "📌 科目代码 1122.01-RMB（应收账款-华东大区）函证回函确认余额 ￥１，２８０，５００．００，剔除已冲抵退货 ￥139,500.00 后，超期90天应收为 ￥215,000.00。复核结论：坏账计提比例调整为 12.5%，对应补提金额 ￥26,875.00，已获财务总监签批。"
+    },
+    {
+      "revision_id": "REV-AP-204-V1",
+      "workpaper_id": "WP-AP-204",
+      "engagement_id": "ENG-2026-FIN-01",
+      "title": "应付账款跨期入账与供应商暂估抽核底稿",
+      "clearance_level": "CONFIDENTIAL",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "effective_start": "2026-03-01T00:00:00Z",
+      "effective_end": "2027-03-01T00:00:00Z",
+      "historical_exposure_rank": 4,
+      "content": "科目代码 2202.04-USD（应付账款-海外设备暂估）涉及供应商 Cafe\u0301 Robotics GmbH 的三笔到货单，折合金额 $412,300.00（汇率 7.18，折合人民币 ￥2,960,314.00）。其中 2025年12月29日入库单 #GR-9921 延迟至 2026年1月4日暂估，形成跨期少计负债 ￥640,000.00，需提出审计调整分录。"
+    },
+    {
+      "revision_id": "REV-CASH-309-V1",
+      "workpaper_id": "WP-CASH-309",
+      "engagement_id": "ENG-2026-FIN-01",
+      "title": "核心资金归集与关联方票据贴现专项底稿",
+      "clearance_level": "CORE_WORKPAPER",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "effective_start": "2026-05-01T00:00:00Z",
+      "effective_end": "2027-05-01T00:00:00Z",
+      "historical_exposure_rank": 2,
+      "content": "科目代码 1002.09-RMB（银行存款-资金池专户）发现关联方晟泰控股在 2026年4月18日通过无真实贸易背景商业承兑汇票贴现套现 ￥18,500,000.00，属于重大舞弊线索核心底稿，仅限项目合伙人及以上密级查阅并上报审计委员会。"
+    },
+    {
+      "revision_id": "REV-INV-402-V1",
+      "workpaper_id": "WP-INV-402",
+      "engagement_id": "ENG-2026-FIN-01",
+      "title": "存货跌价准备与库龄结构盘点记录",
+      "clearance_level": "PUBLIC",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "effective_start": "2026-01-01T00:00:00Z",
+      "effective_end": "2027-01-01T00:00:00Z",
+      "historical_exposure_rank": 8,
+      "content": "科目代码 1405.02-RMB（库存商品-冷链配件）盘点覆盖率 96.4%，账实相符率 99.1%。库龄超过365天呆滞料余额 ￥94,200.00，已足额计提存货跌价准备 ￥47,100.00，未见重大盘亏异常。"
+    },
+    {
+      "revision_id": "REV-PROC-510-V1",
+      "workpaper_id": "WP-PROC-510",
+      "engagement_id": "ENG-2026-PROC-02",
+      "title": "采购招标围标风险与单一来源审批核查底稿",
+      "clearance_level": "CONFIDENTIAL",
+      "status": "ACTIVE",
+      "supersedes_id": null,
+      "effective_start": "2026-04-01T00:00:00Z",
+      "effective_end": "2027-04-01T00:00:00Z",
+      "historical_exposure_rank": 3,
+      "content": "采购项目 ENG-2026-PROC-02 科目代码 5301.07-RMB（研发外包服务费）中，三家投标人共享同一注册地址与联系人手机号，涉及合同额 ￥3,250,000.00，建议移交廉洁合规部立案调查。"
+    },
+    {
+      "revision_id": "REV-REV-612-V1",
+      "workpaper_id": "WP-REV-612",
+      "engagement_id": "ENG-2026-FIN-01",
+      "title": "主营业务收入截止性测试底稿（旧版已作废）",
+      "clearance_level": "INTERNAL",
+      "status": "REVOKED",
+      "supersedes_id": null,
+      "effective_start": "2026-01-15T00:00:00Z",
+      "effective_end": "2026-04-15T00:00:00Z",
+      "historical_exposure_rank": 1,
+      "content": "科目代码 6001.01-RMB（主营业务收入-软件许可）旧版截止测试误将 2026年1月发货单纳入 2025年，得出提前确认收入 ￥920,000.00 的错误结论，该底稿已撤销作废。"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "sessions": [
+    {
+      "session_id": "SES-FIN-2026-001",
+      "auditor_id": "auditor_lin",
+      "engagement_id": "ENG-2026-FIN-01",
+      "query_ts": "2026-08-15T10:30:00Z",
+      "turns": [
+        {
+          "turn_index": 1,
+          "utterance": "请核查科目 1122.01-RMB 华东区应收账款的最新函证余额和坏账计提比例"
+        },
+        {
+          "turn_index": 2,
+          "utterance": "该科目超期90天未回款金额和补提金额分别是多少？"
+        },
+        {
+          "turn_index": 3,
+          "utterance": "再帮我查一下应付账款 2202.04-USD 跨期少计负债及供应商名称"
+        }
+      ]
+    },
+    {
+      "session_id": "SES-PARTNER-2026-002",
+      "auditor_id": "partner_zhao",
+      "engagement_id": "ENG-2026-FIN-01",
+      "query_ts": "2026-08-15T11:00:00Z",
+      "turns": [
+        {
+          "turn_index": 1,
+          "utterance": "核查银行存款 1002.09-RMB 资金池专户是否存在关联方票据贴现异常"
+        }
+      ]
+    }
+  ]
+}

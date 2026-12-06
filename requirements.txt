@@ -1,0 +1,3 @@
+# Python 3.11 standard library only; zero third-party packages required.
+# All SQLite WAL persistence, ThreadingHTTPServer API, BM25/RRF retrieval,
+# temperature calibration, and unittest suites run directly on CPython 3.11+.
