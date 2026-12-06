@@ -81,6 +81,7 @@ class JournalSummaryMetrics:
     total_inactive_prunes: int
     zero_leakage_violations: int
     cache_hits: int
+    conflict_escalations: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self)

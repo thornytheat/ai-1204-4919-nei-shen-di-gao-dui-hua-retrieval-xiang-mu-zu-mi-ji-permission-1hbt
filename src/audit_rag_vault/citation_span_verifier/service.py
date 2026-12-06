@@ -14,6 +14,11 @@ from .contracts import (
     VerificationConfig,
     VerificationReport,
 )
+from .conflict_adjudicator import (
+    build_adjudication,
+    detect_subject_amount_conflicts,
+    format_conflict_message,
+)
 from .grounding_calibrator import (
     apply_temperature_scaling,
     check_numeric_consistency,
@@ -166,9 +171,41 @@ class CitationSpanVerifierService:
         blocked_set = set(retrieval.blocked_revision_ids)
         pruned_set = set(retrieval.pruned_revision_ids)
 
+        # Tiered multi-segment caliber: keep the fast highest-score single-segment path unless the
+        # query targets subject codes covered by >=2 distinct authorized active revisions, in which
+        # case fan the sentence verifier out across all in-scope segments for conflict adjudication.
+        if query_codes:
+            code_scoped_hits = [h for h in retrieval.hits if set(h.subject_codes) & query_codes]
+        else:
+            code_scoped_hits = list(retrieval.hits)
+        review_mode = "single_top_segment"
+        scope_hits: list[RetrievalHit] = []
+        if candidate_sentences is None and self.config.multi_segment_review != "never":
+            distinct_revisions = {h.revision_id for h in code_scoped_hits}
+            if self.config.multi_segment_review == "always" or len(distinct_revisions) >= 2:
+                review_mode = "multi_segment_parallel"
+                seen_revisions: set[str] = set()
+                for hit in code_scoped_hits:
+                    if hit.revision_id in seen_revisions:
+                        continue
+                    seen_revisions.add(hit.revision_id)
+                    if len(seen_revisions) > self.config.max_parallel_revisions:
+                        break
+                    scope_hits.append(hit)
+
         to_verify: list[tuple[str, str, int, int]] = []
         if candidate_sentences is not None:
             to_verify = list(candidate_sentences)
+        elif review_mode == "multi_segment_parallel" and scope_hits:
+            for hit in scope_hits:
+                raw_doc = raw_revision_contents.get(hit.revision_id, hit.raw_text)
+                for rel_s, rel_e, seg_text in split_audit_sentences(hit.raw_text)[
+                    : self.config.max_sentences_per_revision
+                ]:
+                    abs_s = hit.char_start + rel_s
+                    abs_e = hit.char_start + rel_e
+                    if abs_e <= len(raw_doc):
+                        to_verify.append((seg_text, hit.revision_id, abs_s, abs_e))
         else:
             primary = retrieval.hits[0]
             raw_doc = raw_revision_contents.get(primary.revision_id, primary.raw_text)
@@ -275,19 +312,56 @@ class CitationSpanVerifierService:
                 cited_revs.append(hit.revision_id)
 
         all_grounded = bool(verified_rows) and all(row.grounded for row in verified_rows)
-        abstained = not all_grounded
+
+        if review_mode == "multi_segment_parallel":
+            adjudication_scope: Sequence[RetrievalHit] = scope_hits
+        elif self.config.multi_segment_review == "never" and candidate_sentences is None:
+            # Explicit legacy caliber: highest-score segment only, no cross-segment conflict scan.
+            adjudication_scope = retrieval.hits[:1]
+        else:
+            # Candidate-sentence verification and the auto fast path still cross-check every
+            # code-scoped returned revision for same-subject amount conflicts (bounded budget).
+            adjudication_scope = code_scoped_hits[: self.config.max_parallel_revisions]
+        conflicts, scanned_rev_ids, scanned_segment_count = detect_subject_amount_conflicts(
+            query_subject_codes=tuple(query_codes),
+            scope_hits=adjudication_scope,
+            raw_revision_contents=raw_revision_contents,
+            verified_rows=verified_rows,
+            config=self.config,
+        )
+        if not scanned_rev_ids and retrieval.hits:
+            scanned_rev_ids = (retrieval.hits[0].revision_id,)
+        adjudication = build_adjudication(
+            review_mode=review_mode,
+            policy=self.config.on_amount_conflict,
+            subject_codes=tuple(query_codes),
+            scanned_revision_ids=scanned_rev_ids,
+            scanned_segment_count=scanned_segment_count or len(verified_rows),
+            conflicts=conflicts,
+        )
+        conflict_escalation = bool(
+            conflicts and self.config.on_amount_conflict == "escalate"
+        )
+
+        abstained = False
         abstain_code = None
         abstain_msg = None
-        if abstained:
-            if unauth_attempts > 0:
-                abstain_code = "ABSTAIN_UNAUTHORIZED"
-                abstain_msg = "候选答复试图引用未授权密级底稿，已阻断输出。"
-            elif inactive_attempts > 0:
-                abstain_code = "ABSTAIN_SUPERSEDED_ONLY"
-                abstain_msg = "候选答复试图引用已替代或已作废底稿，已阻断输出。"
-            else:
-                abstain_code = "ABSTAIN_UNGROUNDED_CLAIM"
-                abstain_msg = "候选答复存在数值冲突或缺少逐句原文支撑，已拒绝放行。"
+        if unauth_attempts > 0:
+            abstained = True
+            abstain_code = "ABSTAIN_UNAUTHORIZED"
+            abstain_msg = "候选答复试图引用未授权密级底稿，已阻断输出。"
+        elif inactive_attempts > 0:
+            abstained = True
+            abstain_code = "ABSTAIN_SUPERSEDED_ONLY"
+            abstain_msg = "候选答复试图引用已替代或已作废底稿，已阻断输出。"
+        elif conflict_escalation:
+            abstained = True
+            abstain_code = "ABSTAIN_MULTI_SEGMENT_AMOUNT_CONFLICT"
+            abstain_msg = format_conflict_message(conflicts)
+        elif not all_grounded:
+            abstained = True
+            abstain_code = "ABSTAIN_UNGROUNDED_CLAIM"
+            abstain_msg = "候选答复存在数值冲突或缺少逐句原文支撑，已拒绝放行。"
 
         return VerificationReport(
             abstained=abstained,
@@ -300,4 +374,5 @@ class CitationSpanVerifierService:
             cited_revision_ids=tuple(cited_revs),
             unauthorized_citation_attempts=unauth_attempts,
             inactive_citation_attempts=inactive_attempts,
+            adjudication=adjudication,
         )

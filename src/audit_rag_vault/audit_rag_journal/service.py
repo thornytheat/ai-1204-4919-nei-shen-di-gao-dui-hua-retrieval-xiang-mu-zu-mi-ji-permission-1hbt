@@ -8,6 +8,7 @@ from audit_rag_vault.citation_span_verifier.contracts import VerificationReport
 from audit_rag_vault.core import VaultWalDB, compute_stable_digest
 from audit_rag_vault.dual_evidence_retriever.contracts import RetrievalResponse
 from audit_rag_vault.followup_intent_tracker.contracts import RewriteResult
+from audit_rag_vault.version_pin import PinFreshnessReport, VersionPin
 
 from .compliance_ledger import ComplianceLedgerStore, evaluate_zero_leakage
 from .contracts import (
@@ -30,8 +31,15 @@ class AuditRagJournalService:
         retrieval: RetrievalResponse,
         verification: VerificationReport,
         enforce_zero_leakage: bool = True,
+        version_pin: VersionPin | None = None,
+        pin_freshness: PinFreshnessReport | None = None,
     ) -> ComplianceJournalEntry:
-        """Assemble, verify zero-leakage invariants, and persist a compliance journal entry."""
+        """Assemble, verify zero-leakage invariants, and persist a compliance journal entry.
+
+        When a :class:`VersionPin` is supplied the ledger payload records the exact revision-chain
+        and authorization snapshot shared by retrieval and verification, plus the commit-time
+        freshness report, so every ledger row is traceable to one pinned version.
+        """
         hit_revs = [hit.revision_id for hit in retrieval.hits]
         leakage = evaluate_zero_leakage(
             cited_revision_ids=verification.cited_revision_ids,
@@ -55,6 +63,10 @@ class AuditRagJournalService:
             "retrieval": retrieval.to_dict(),
             "verification": verification.to_dict(),
         }
+        if version_pin is not None:
+            report_payload["version_pin"] = version_pin.to_dict()
+            if pin_freshness is not None:
+                report_payload["pin_freshness"] = pin_freshness.to_dict()
         entry = ComplianceJournalEntry(
             entry_id=entry_id,
             session_id=session_id,

@@ -36,12 +36,17 @@
 | 束搜索预算与合法序列约束 | 多轮改写束搜索偏好极短空串、陷入复读循环，或 BIO 槽位出现 `O -> I-SUBJ` 非法转移；直觉处理易导致：改写退化为单字残缺词、重复词死循环或产出断裂槽位标签 | 应用 Wu 长度归一化与 n-gram 重复阻断，Viterbi 对非法 BIO 转移施加 `-1e9` 硬掩码 | `src/audit_rag_vault/followup_intent_tracker/rewrite_beam.py:221` | `tests/test_followup_intent_tracker.py::TestFollowupIntentTracker::test_length_normalized_beam_blocks_short_collapse_and_loops` |
 | 多路异构分数融合与位置纠偏 | BM25 与向量余弦异构分数直接相加被单路垄断，或历史高曝光旧底稿压制低曝光定稿；直觉处理易导致：词法分放大 250 倍后完全主导排序，新定稿被埋没 | 使用基于秩序的 RRF 融合（正尺度缩放严格不变）并结合符号门控 IPS 逆倾向纠偏 | `src/audit_rag_vault/dual_evidence_retriever/rrf_ranker.py:140` | `tests/test_dual_evidence_retriever.py::TestDualEvidenceRetriever::test_rrf_ranking_strictly_invariant_to_250x_channel_scale_shift` |
 | 版本与参数变更缓存自动失效 | 底稿替代/作废、授权撤销或检索超参变更后仍静默复用旧查询缓存；直觉处理易导致：审计师继续读到已废止底稿或已失效策略产生的陈旧命中 | 以 `code_version + policy_digest + lineage_digest + acl_digest + config_digest` 构造复合指纹键自动失效 | `src/audit_rag_vault/revision_expiry_chain/lineage_graph.py:121` | `tests/test_revision_expiry_chain.py::TestRevisionExpiryChain::test_fingerprint_invalidates_on_revision_supersede_revoke_or_policy_change` |
+| 同科目多份有效底稿金额冲突 | 同一科目有两份仍在有效期内、授权可见但金额对不上的底稿（可能分属不同 `workpaper_id`，绕开同底稿窗口重叠拦截）；只取最高分单段答复快却会让初审忽略另一金额，全量多段并列又明显变慢 | `auto` 口径按科目检测到 ≥2 个不同有效修订时才启动有界多段并列核验；金额按 `(科目, 指标, 币种)` 子句级对齐，冲突时 `ABSTAIN_MULTI_SEGMENT_AMOUNT_CONFLICT` 并列全部带偏移引用并落台账，默认升级人工裁定；一致则多段互证放行；策略支持 `flag_all/never` | `src/audit_rag_vault/citation_span_verifier/conflict_adjudicator.py` | `tests/test_multi_segment_conflict_pin_guard.py::TestMultiSegmentConflictAdjudication` |
+| 跨项目组/幽灵替代登记 | 替代登记指向不存在的被替代底稿，或指向别项目组现行版本；自动替代 UPDATE 会越权把别组版本改为 SUPERSEDED 并裁剪生效窗 | 写入前校验目标存在、`engagement_id` 与 `workpaper_id` 一致；违例抛 `SUPERSEDE_TARGET_NOT_FOUND` / `SUPERSEDE_ENGAGEMENT_SCOPE_MISMATCH` / `SUPERSEDE_WORKPAPER_MISMATCH`，零写入；自环仍归环检测 | `src/audit_rag_vault/revision_expiry_chain/lineage_graph.py` | `tests/test_multi_segment_conflict_pin_guard.py::TestSupersedeTargetGuard` |
+| 并发撤销/收权的跨阶段版本漂移 | 同一次问询检索后、台账写入前另一线程撤销修订或收权，台账仍记录旧指纹并引用写入时已失效的底稿（TOCTOU） | 问询入口捕获 `VersionPin`（链/ACL 摘要、活跃修订与授权集、正文快照）贯穿检索/核验/台账；提交前 `check_pin_fresh` 围栏，漂移抛 `QUERY_VERSION_PIN_DRIFT` 且不写台账；支持传入旧钉确定性复现竞态 | `src/audit_rag_vault/version_pin.py`、`src/audit_rag_vault/cli.py::AuditRagVaultEngine.query_turn` | `tests/test_multi_segment_conflict_pin_guard.py::TestQueryVersionPinConsistency::test_concurrent_revocation_and_grant_withdrawal_drifts_pin_and_blocks_ledger` |
 
 ## 4. 核心不变式与一致性约束
 
 - **零泄密不变量**：任意一次核查问答返回命中集合与逐句引用集合与未授权密级集合、已替代/作废版本集合的交集必须严格为空；违反时 `audit_rag_journal` 拒绝落盘并抛出 `COMPLIANCE_LEAKAGE_VIOLATION`。
 - **原文逐字一致不变量**：所有通过核验的 `CitationSpan` 必须满足 `raw_revision_content[char_start:char_end] == quoted_raw`，且句中出现的金额与百分比均需在引用原文中得到数值匹配。
 - **跨模块失效传播不变量**：`revision_expiry_chain` 或 `clearance_acl_gate` 在 SQLite WAL 中发生任意版本替代/撤销或授权变更后，其摘要指纹立即变化，触发 `dual_evidence_retriever` 缓存自动失效并重算最新授权活跃版本。
+- **单问询版本钉不变量**：同一次问询的检索命中、核验原文与台账记录必须源自同一个 `VersionPin`（相同 `lineage_digest/acl_digest/active_revision_ids/active_grant_ids`）；台账提交前围栏发现钉已漂移时拒绝落盘并返回 `QUERY_VERSION_PIN_DRIFT`。
+- **冲突不静默不变量**：同一科目同一口径存在 ≥2 个有效授权来源的不一致金额时，报告必须包含全部冲突侧的金额与可核验引用，并以显式冲突裁定码收口；任何单段最高分捷径都不得丢弃其余金额。
 
 ## 5. 运行边界与非目标范围
 

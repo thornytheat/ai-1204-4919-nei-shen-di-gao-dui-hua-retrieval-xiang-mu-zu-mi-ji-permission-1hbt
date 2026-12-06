@@ -227,6 +227,62 @@ class RevisionLineageStore:
             historical_exposure_rank=int(row["historical_exposure_rank"]),
         )
 
+    def _validate_supersedes_target(
+        self,
+        normalized: WorkpaperRevisionRecord,
+    ) -> WorkpaperRevisionRecord | None:
+        """Reject replacement registrations whose supersedes target is dangling or out of scope.
+
+        A replacement link must point at an existing revision inside the SAME project group
+        (``engagement_id``) and the SAME workpaper lineage (``workpaper_id``).  Otherwise the
+        auto-supersede update would silently rewrite another group's current version or create
+        an untraceable dangling chain.  A self-reference (``supersedes_id == revision_id``) is
+        deferred to DFS cycle detection so ``REVISION_CYCLE_DETECTED`` remains the authoritative
+        verdict for self-loops.
+        """
+        if not normalized.supersedes_id:
+            return None
+        target = self.get_revision(normalized.supersedes_id)
+        if target is None:
+            if normalized.supersedes_id == normalized.revision_id:
+                return None
+            raise AuditVaultError(
+                "SUPERSEDE_TARGET_NOT_FOUND",
+                f"替代登记被拒收：被替代底稿修订 {normalized.supersedes_id} 不存在，"
+                "无法建立合法替代链。",
+                {
+                    "revision_id": normalized.revision_id,
+                    "supersedes_id": normalized.supersedes_id,
+                },
+            )
+        if target.engagement_id != normalized.engagement_id:
+            raise AuditVaultError(
+                "SUPERSEDE_ENGAGEMENT_SCOPE_MISMATCH",
+                f"替代登记被拒收：被替代底稿 {target.revision_id} 属于项目组 "
+                f"{target.engagement_id}，与登记项目组 {normalized.engagement_id} 不一致，"
+                "禁止跨项目组替代或改写别组现行版本。",
+                {
+                    "revision_id": normalized.revision_id,
+                    "supersedes_id": target.revision_id,
+                    "target_engagement_id": target.engagement_id,
+                    "requested_engagement_id": normalized.engagement_id,
+                },
+            )
+        if target.workpaper_id != normalized.workpaper_id:
+            raise AuditVaultError(
+                "SUPERSEDE_WORKPAPER_MISMATCH",
+                f"替代登记被拒收：被替代底稿 {target.revision_id} 属于底稿 "
+                f"{target.workpaper_id}，与登记底稿 {normalized.workpaper_id} 不一致，"
+                "替代链必须落在同一底稿修订线内。",
+                {
+                    "revision_id": normalized.revision_id,
+                    "supersedes_id": target.revision_id,
+                    "target_workpaper_id": target.workpaper_id,
+                    "requested_workpaper_id": normalized.workpaper_id,
+                },
+            )
+        return target
+
     def upsert_revision(
         self,
         record: WorkpaperRevisionRecord,
@@ -234,6 +290,7 @@ class RevisionLineageStore:
     ) -> WorkpaperRevisionRecord:
         """Persist a workpaper revision after enforcing cycle-free supersedes and non-overlapping windows."""
         normalized = self._validate_record_shape(record)
+        self._validate_supersedes_target(normalized)
         existing = self.list_revisions()
         simulated: dict[str, WorkpaperRevisionRecord] = {r.revision_id: r for r in existing}
 

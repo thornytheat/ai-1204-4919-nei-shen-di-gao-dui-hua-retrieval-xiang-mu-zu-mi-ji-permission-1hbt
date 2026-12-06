@@ -8,6 +8,7 @@ from audit_rag_vault.clearance_acl_gate.contracts import ClearanceCandidate
 from audit_rag_vault.clearance_acl_gate.service import ClearanceAclGateService
 from audit_rag_vault.core import compute_stable_digest
 from audit_rag_vault.revision_expiry_chain.service import RevisionExpiryChainService
+from audit_rag_vault.version_pin import VersionPin
 from audit_rag_vault.workpaper_chunk_indexer.contracts import IndexedChunk
 from audit_rag_vault.workpaper_chunk_indexer.service import WorkpaperChunkIndexerService
 
@@ -63,11 +64,14 @@ class DualEvidenceRetrieverService:
         lexical_scale_multiplier: float = 1.0,
         semantic_scale_multiplier: float = 1.0,
         bypass_cache: bool = False,
+        version_pin: VersionPin | None = None,
     ) -> RetrievalResponse:
-        """Pre-filter unauthorized & superseded revisions, then run BM25 + semantic RRF fusion."""
-        rev_filter = self.revision_service.resolve_active_at(query_ts)
-        active_rev_set = set(rev_filter.active_revision_ids)
+        """Pre-filter unauthorized & superseded revisions, then run BM25 + semantic RRF fusion.
 
+        When a :class:`VersionPin` is supplied the active revision set, ACL-allowed set, query
+        timestamp, and both digests are taken from that single inquiry snapshot so retrieval lands
+        on the same revision chain and authorization as verification and the ledger.
+        """
         unique_candidates: dict[str, ClearanceCandidate] = {}
         for chunk in indexed_chunks:
             if chunk.revision_id not in unique_candidates:
@@ -78,14 +82,32 @@ class DualEvidenceRetrieverService:
                     clearance_level=chunk.clearance_level,
                 )
 
-        acl_summary = self.acl_service.authorize_candidates(
-            auditor_id=auditor_id,
-            engagement_id=engagement_id,
-            query_ts=query_ts,
-            candidates=list(unique_candidates.values()),
+        if version_pin is not None:
+            rev_filter = None
+            acl_summary = None
+            normalized_ts = version_pin.query_ts
+            active_rev_set = set(version_pin.active_revision_ids)
+            allowed_rev_set = set(version_pin.allowed_revision_ids)
+            lineage_digest = version_pin.lineage_digest
+            acl_digest = version_pin.acl_digest
+        else:
+            rev_filter = self.revision_service.resolve_active_at(query_ts)
+            active_rev_set = set(rev_filter.active_revision_ids)
+
+            acl_summary = self.acl_service.authorize_candidates(
+                auditor_id=auditor_id,
+                engagement_id=engagement_id,
+                query_ts=query_ts,
+                candidates=list(unique_candidates.values()),
+            )
+            allowed_rev_set = set(acl_summary.allowed_revision_ids)
+            normalized_ts = acl_summary.query_ts
+            lineage_digest = rev_filter.lineage_digest
+            acl_digest = acl_summary.acl_digest
+
+        denied_rev_ids = tuple(
+            sorted(rid for rid in unique_candidates if rid not in allowed_rev_set)
         )
-        allowed_rev_set = set(acl_summary.allowed_revision_ids)
-        denied_rev_ids = tuple(sorted({d.revision_id for d in acl_summary.denied_decisions}))
         pruned_rev_ids = tuple(
             sorted(rid for rid in unique_candidates if rid not in active_rev_set)
         )
@@ -95,9 +117,9 @@ class DualEvidenceRetrieverService:
                 "query_text": query_text.strip(),
                 "auditor_id": auditor_id,
                 "engagement_id": engagement_id,
-                "query_ts": acl_summary.query_ts,
-                "acl_digest": acl_summary.acl_digest,
-                "lineage_digest": rev_filter.lineage_digest,
+                "query_ts": normalized_ts,
+                "acl_digest": acl_digest,
+                "lineage_digest": lineage_digest,
                 "config_digest": self.config_digest(),
                 "lex_scale": lexical_scale_multiplier,
                 "sem_scale": semantic_scale_multiplier,
@@ -158,11 +180,11 @@ class DualEvidenceRetrieverService:
             query_text=query_text,
             auditor_id=auditor_id,
             engagement_id=engagement_id,
-            query_ts=acl_summary.query_ts,
+            query_ts=normalized_ts,
             cache_key=cache_key,
             cache_hit=False,
-            acl_digest=acl_summary.acl_digest,
-            lineage_digest=rev_filter.lineage_digest,
+            acl_digest=acl_digest,
+            lineage_digest=lineage_digest,
             eligible_chunk_count=len(eligible_chunks),
             blocked_unauthorized_count=len(denied_rev_ids),
             pruned_inactive_revision_count=len(pruned_rev_ids),

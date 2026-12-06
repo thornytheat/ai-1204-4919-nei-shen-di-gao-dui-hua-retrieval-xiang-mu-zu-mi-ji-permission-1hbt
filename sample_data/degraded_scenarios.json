@@ -47,6 +47,42 @@
     "unicode_financial_symbols": {
       "description": "中英混排 + 全角金额 + 组合重音 + Emoji 精确原文字符偏移测试",
       "raw_text": "📌 科目 2202.04-USD 供应商 Cafe\u0301 Robotics 暂估金额 ￥１，２８０，５００．００ 与 €45,000.00 核对一致。"
+    },
+    "multi_segment_conflict": {
+      "scenario_id": "MSC-2026-001",
+      "description": "同一科目 1122.02-RMB 存在两份均在有效期内、同项目组且授权可见的底稿（不同 workpaper_id，故不触发同底稿窗口重叠拦截），函证余额金额对不上；核验入口必须多段并列并裁定冲突，不得只取最高分单段。",
+      "auditor_id": "auditor_lin",
+      "engagement_id": "ENG-2026-FIN-01",
+      "query_ts": "2026-08-15T10:30:00Z",
+      "query": "请核查科目 1122.02-RMB 应收账款华北大区的最新函证确认余额",
+      "conflict_workpapers": [
+        {
+          "revision_id": "REV-AR-102-A1",
+          "workpaper_id": "WP-AR-102-A",
+          "engagement_id": "ENG-2026-FIN-01",
+          "title": "华北大区应收账款函证核查底稿（A组回函）",
+          "clearance_level": "INTERNAL",
+          "status": "ACTIVE",
+          "supersedes_id": null,
+          "effective_start": "2026-01-01T00:00:00Z",
+          "effective_end": "2027-01-01T00:00:00Z",
+          "historical_exposure_rank": 5,
+          "content": "科目代码 1122.02-RMB（应收账款-华北大区）A组函证回函确认余额 ￥860,000.00，坏账计提比例 5.0%，函证差异尚未查明。"
+        },
+        {
+          "revision_id": "REV-AR-102-B1",
+          "workpaper_id": "WP-AR-102-B",
+          "engagement_id": "ENG-2026-FIN-01",
+          "title": "华北大区应收账款函证复核底稿（B组复核）",
+          "clearance_level": "INTERNAL",
+          "status": "ACTIVE",
+          "supersedes_id": null,
+          "effective_start": "2026-01-01T00:00:00Z",
+          "effective_end": "2027-01-01T00:00:00Z",
+          "historical_exposure_rank": 7,
+          "content": "科目代码 1122.02-RMB（应收账款-华北大区）B组复核函证确认余额 ￥945,000.00，坏账计提比例 5.0%，两份有效底稿金额不一致，需项目组裁定。"
+        }
+      ]
     }
   }
 }

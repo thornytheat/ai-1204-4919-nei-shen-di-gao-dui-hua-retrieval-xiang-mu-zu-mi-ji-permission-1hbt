@@ -7,7 +7,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from audit_rag_vault.audit_rag_journal.service import AuditRagJournalService
 from audit_rag_vault.citation_span_verifier.contracts import VerificationConfig
@@ -25,6 +25,12 @@ from audit_rag_vault.followup_intent_tracker.contracts import (
 from audit_rag_vault.followup_intent_tracker.service import FollowupIntentTrackerService
 from audit_rag_vault.revision_expiry_chain.contracts import WorkpaperRevisionRecord
 from audit_rag_vault.revision_expiry_chain.service import RevisionExpiryChainService
+from audit_rag_vault.version_pin import (
+    VersionPin,
+    assert_pin_fresh,
+    capture_version_pin,
+    check_pin_fresh,
+)
 from audit_rag_vault.workpaper_chunk_indexer.contracts import (
     ChunkingConfig,
     IndexedChunk,
@@ -98,6 +104,19 @@ class AuditRagVaultEngine:
                 ood_energy_threshold=float(self.policy.verification["ood_energy_threshold"]),
                 min_token_overlap=float(self.policy.verification["min_token_overlap"]),
                 strict_numeric_match=bool(self.policy.verification["strict_numeric_match"]),
+                multi_segment_review=str(
+                    self.policy.verification.get("multi_segment_review", "auto")
+                ),
+                max_parallel_revisions=int(
+                    self.policy.verification.get("max_parallel_revisions", 4)
+                ),
+                max_sentences_per_revision=int(
+                    self.policy.verification.get("max_sentences_per_revision", 3)
+                ),
+                on_amount_conflict=str(self.policy.verification.get("on_amount_conflict", "escalate")),
+                amount_conflict_relative_tolerance=float(
+                    self.policy.verification.get("amount_conflict_relative_tolerance", 0.0)
+                ),
             ),
             indexer_service=self.indexer,
         )
@@ -145,6 +164,75 @@ class AuditRagVaultEngine:
         self._indexed_lineage_digest = current_digest
         return self._indexed_chunks
 
+    def _index_revision_records(
+        self, records: Sequence[WorkpaperRevisionRecord]
+    ) -> list[IndexedChunk]:
+        """Index an explicit pinned revision snapshot (used by one consistent inquiry)."""
+        docs = [
+            WorkpaperSourceDoc(
+                revision_id=r.revision_id,
+                workpaper_id=r.workpaper_id,
+                engagement_id=r.engagement_id,
+                title=r.title,
+                clearance_level=r.clearance_level,
+                content=r.content,
+                historical_exposure_rank=r.historical_exposure_rank,
+            )
+            for r in records
+        ]
+        return self.indexer.index_batch(docs)
+
+    def capture_version_pin(
+        self,
+        auditor_id: str,
+        engagement_id: str,
+        query_ts: str,
+    ) -> VersionPin:
+        """Capture the revision-chain + authorization snapshot that one inquiry must stay on."""
+        return capture_version_pin(
+            self.revisions, self.acl, auditor_id, engagement_id, query_ts
+        )
+
+    def check_version_pin(self, pin: VersionPin):
+        """Re-validate a pin against the current committed chain and ACL state."""
+        return check_pin_fresh(pin, self.revisions, self.acl)
+
+    def assert_version_pin_fresh(self, pin: VersionPin):
+        """Raise ``QUERY_VERSION_PIN_DRIFT`` when the pinned version no longer matches current state."""
+        return assert_pin_fresh(pin, self.revisions, self.acl)
+
+    def load_multi_segment_conflict_fixture(self) -> dict[str, Any]:
+        """Register the built-in same-subject two-valid-workpaper amount conflict fixture."""
+        scenarios = json.loads(
+            (self.data_dir / "degraded_scenarios.json").read_text(encoding="utf-8")
+        )["scenarios"]
+        scenario = scenarios["multi_segment_conflict"]
+        registered = self.revisions.register_revisions_from_dicts(
+            scenario["conflict_workpapers"]
+        )
+        self.rebuild_chunk_index()
+        return {
+            "scenario_id": scenario.get("scenario_id"),
+            "registered_revisions": [r.revision_id for r in registered],
+            "query": scenario["query"],
+            "auditor_id": scenario["auditor_id"],
+            "engagement_id": scenario["engagement_id"],
+            "query_ts": scenario["query_ts"],
+        }
+
+    def run_conflict_demo(self) -> dict[str, Any]:
+        """Seed the vault and run the deterministic multi-segment amount conflict adjudication."""
+        self.load_sample_vault()
+        fixture = self.load_multi_segment_conflict_fixture()
+        result = self.query_turn(
+            session_id="CLI-CONFLICT-01",
+            auditor_id=fixture["auditor_id"],
+            engagement_id=fixture["engagement_id"],
+            query_ts=fixture["query_ts"],
+            utterance=fixture["query"],
+        )
+        return {"mode": "multi_segment_conflict", "fixture": fixture, "result": result}
+
     def query_turn(
         self,
         session_id: str,
@@ -155,9 +243,19 @@ class AuditRagVaultEngine:
         *,
         lexical_scale_multiplier: float = 1.0,
         semantic_scale_multiplier: float = 1.0,
+        version_pin: VersionPin | None = None,
     ) -> dict[str, Any]:
-        """Execute full 7-module conversational RAG turn with zero-leakage journal recording."""
-        chunks = self.rebuild_chunk_index()
+        """Execute full 7-module conversational RAG turn with zero-leakage journal recording.
+
+        The whole turn is bound to one :class:`VersionPin` (captured here or supplied by the
+        caller, e.g. to deterministically exercise a concurrent-revocation race).  Retrieval uses
+        the pin's active/allowed sets and digests, verification quotes the pin's content
+        snapshot, and the ledger is only written after a commit-time freshness fence confirms the
+        pin still equals the committed revision chain and authorization.  Drift raises
+        ``QUERY_VERSION_PIN_DRIFT`` before any journal row is appended.
+        """
+        pin = version_pin or self.capture_version_pin(auditor_id, engagement_id, query_ts)
+        chunks = self._index_revision_records(pin.revision_records)
         state = self._sessions.get(session_id) or self.tracker.initial_state(session_id)
         turn = DialogueTurn(
             turn_index=state.turn_count + 1,
@@ -175,20 +273,25 @@ class AuditRagVaultEngine:
             indexed_chunks=chunks,
             lexical_scale_multiplier=lexical_scale_multiplier,
             semantic_scale_multiplier=semantic_scale_multiplier,
+            version_pin=pin,
         )
-        raw_map = {r.revision_id: r.content for r in self.revisions.list_revisions()}
+        raw_map = dict(pin.revision_contents)
         verification = self.verifier.verify_and_synthesize(
             query_text=rewrite.rewritten_query,
             retrieval=retrieval,
             raw_revision_contents=raw_map,
         )
+        pin_freshness = self.assert_version_pin_fresh(pin)
         entry = self.journal.record_interaction(
             session_id=session_id,
             rewrite=rewrite,
             retrieval=retrieval,
             verification=verification,
             enforce_zero_leakage=True,
+            version_pin=pin,
+            pin_freshness=pin_freshness,
         )
+        adjudication = verification.adjudication
         return {
             "entry_id": entry.entry_id,
             "session_id": session_id,
@@ -207,6 +310,16 @@ class AuditRagVaultEngine:
             "overall_calibrated_prob": round(verification.overall_calibrated_prob, 6),
             "cited_revision_ids": list(verification.cited_revision_ids),
             "sentences": [s.to_dict() for s in verification.sentences],
+            "review_mode": adjudication.review_mode if adjudication else "single_top_segment",
+            "conflict_detected": bool(adjudication and adjudication.conflicts),
+            "conflict_count": len(adjudication.conflicts) if adjudication else 0,
+            "conflict_adjudication": adjudication.to_dict() if adjudication else None,
+            "conflicts": [c.to_dict() for c in (adjudication.conflicts if adjudication else ())],
+            "amount_conflicts": [
+                c.to_dict() for c in (adjudication.conflicts if adjudication else ())
+            ],
+            "version_pin": pin.to_dict(),
+            "pin_fresh": pin_freshness.fresh,
             "leakage_check": entry.leakage_check.to_dict(),
         }
 
@@ -361,6 +474,76 @@ class AuditRagVaultEngine:
         uni_tokens = self.indexer.tokenize_query(uni_raw)
         all_offsets_exact = all(uni_raw[t.char_start : t.char_end] == t.raw_surface for t in uni_tokens)
 
+        # 9. Same subject covered by two still-valid authorized workpapers with mismatched amounts:
+        #    the entry must run the bounded multi-segment review, surface BOTH figures, and escalate
+        #    instead of citing only the highest-score segment.
+        conflict_sc = scenarios["multi_segment_conflict"]
+        conflict_registered = self.revisions.register_revisions_from_dicts(
+            conflict_sc["conflict_workpapers"]
+        )
+        self.rebuild_chunk_index()
+        conflict_res = self.query_turn(
+            session_id="DEG-CONFLICT",
+            auditor_id=conflict_sc["auditor_id"],
+            engagement_id=conflict_sc["engagement_id"],
+            query_ts=conflict_sc["query_ts"],
+            utterance=conflict_sc["query"],
+        )
+        conflict_section = {
+            "scenario_id": conflict_sc.get("scenario_id"),
+            "registered_revisions": [r.revision_id for r in conflict_registered],
+            "detected": conflict_res["conflict_detected"],
+            "abstained": conflict_res["abstained"],
+            "abstention_code": conflict_res["abstention_code"],
+            "review_mode": conflict_res["review_mode"],
+            "conflict_count": len(conflict_res["conflicts"]),
+            "conflicts": conflict_res["conflicts"],
+            "cited_revision_ids": conflict_res["cited_revision_ids"],
+            "leakage_passed": conflict_res["leakage_check"]["passed"],
+            "journal_entry_id": conflict_res["entry_id"],
+            "pin_id": conflict_res["version_pin"]["pin_id"],
+            "pin_fresh": conflict_res["pin_fresh"],
+        }
+
+        # 10. Concurrent revocation + grant withdrawal against a captured inquiry pin: the same
+        #     inquiry's stages stay on the pin, but the commit-time fence rejects the ledger write.
+        drift_pin = self.capture_version_pin(
+            conflict_sc["auditor_id"], conflict_sc["engagement_id"], conflict_sc["query_ts"]
+        )
+        drift_rev_id = str(conflict_sc["conflict_workpapers"][0]["revision_id"])
+        drift_grant_id = "GRT-LIN-FIN-02"
+        self.revisions.revoke_revision(drift_rev_id)
+        self.acl.revoke_grant(drift_grant_id)
+        journal_before = len(self.journal.list_entries(limit=10000))
+        drift_blocked = False
+        drift_code = ""
+        drift_detail: dict[str, Any] = {}
+        try:
+            self.query_turn(
+                session_id="DEG-PIN-DRIFT",
+                auditor_id=conflict_sc["auditor_id"],
+                engagement_id=conflict_sc["engagement_id"],
+                query_ts=conflict_sc["query_ts"],
+                utterance=conflict_sc["query"],
+                version_pin=drift_pin,
+            )
+        except AuditVaultError as err:
+            drift_blocked = True
+            drift_code = err.code
+            drift_detail = err.to_dict()
+        journal_after = len(self.journal.list_entries(limit=10000))
+        pin_drift_section = {
+            "drift_blocked": drift_blocked,
+            "error_code": drift_code,
+            "error": drift_detail,
+            "revoked_revision_id": drift_rev_id,
+            "revoked_grant_id": drift_grant_id,
+            "pin_id": drift_pin.pin_id,
+            "journal_entries_before": journal_before,
+            "journal_entries_after": journal_after,
+            "ledger_unchanged": journal_before == journal_after,
+        }
+
         return {
             "mode": "degraded",
             "cyclic_supersedes": cycle_report.to_dict(),
@@ -401,6 +584,8 @@ class AuditRagVaultEngine:
                 "amount_span": list(located_amt) if located_amt else None,
                 "amount_raw_slice": uni_raw[located_amt[0] : located_amt[1]] if located_amt else None,
             },
+            "multi_segment_amount_conflict": conflict_section,
+            "concurrent_version_pin": pin_drift_section,
             "journal_summary": self.journal.summarize().to_dict(),
         }
 
@@ -420,6 +605,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("demo", help="Run normal multi-turn audit dialogues and revision rollover demo")
     sub.add_parser("degraded", help="Run all degraded adversarial and boundary trap checks")
+    sub.add_parser(
+        "conflict",
+        help="Run the two-valid-workpaper same-subject amount conflict adjudication demo",
+    )
 
     p_query = sub.add_parser("query", help="Execute a grounded audit RAG query")
     p_query.add_argument("--auditor", default="auditor_lin")
@@ -456,6 +645,8 @@ def main(argv: list[str] | None = None) -> int:
             result = engine.run_demo()
         elif args.command == "degraded":
             result = engine.run_degraded()
+        elif args.command == "conflict":
+            result = engine.run_conflict_demo()
         elif args.command == "query":
             if not engine.revisions.list_revisions():
                 engine.load_sample_vault()

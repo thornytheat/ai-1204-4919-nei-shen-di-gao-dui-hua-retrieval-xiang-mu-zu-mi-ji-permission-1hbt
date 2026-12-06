@@ -131,6 +131,11 @@ def default_policy_dict() -> dict[str, Any]:
             "ood_energy_threshold": -0.38,
             "min_token_overlap": 0.22,
             "strict_numeric_match": True,
+            "multi_segment_review": "auto",
+            "max_parallel_revisions": 4,
+            "max_sentences_per_revision": 3,
+            "on_amount_conflict": "escalate",
+            "amount_conflict_relative_tolerance": 0.0,
         },
     }
 

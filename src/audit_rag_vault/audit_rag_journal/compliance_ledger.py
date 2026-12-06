@@ -192,6 +192,15 @@ class ComplianceLedgerStore:
         inactive_prunes = sum(e.pruned_inactive_revision_count for e in entries)
         violations = sum(1 for e in entries if not e.leakage_check.passed)
         cache_hits = sum(1 for e in entries if e.cache_hit)
+        conflict_escalations = sum(
+            1
+            for e in entries
+            if e.abstention_code == "ABSTAIN_MULTI_SEGMENT_AMOUNT_CONFLICT"
+            or (
+                (e.report_payload.get("verification") or {}).get("adjudication") or {}
+            ).get("decision")
+            == "CONFLICT_ESCALATED"
+        )
         return JournalSummaryMetrics(
             total_queries=total,
             grounded_answers=grounded,
@@ -200,6 +209,7 @@ class ComplianceLedgerStore:
             total_inactive_prunes=inactive_prunes,
             zero_leakage_violations=violations,
             cache_hits=cache_hits,
+            conflict_escalations=conflict_escalations,
         )
 
     def export_atomic_json(self, export_path: str | Path) -> JournalExportResult:

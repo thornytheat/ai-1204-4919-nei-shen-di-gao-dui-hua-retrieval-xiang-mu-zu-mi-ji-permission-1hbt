@@ -284,11 +284,19 @@ class AuditVaultRouter:
                     },
                 )
             except AuditVaultError as err:
-                status = (
-                    int(HTTPStatus.CONFLICT)
-                    if err.code in {"REVISION_CYCLE_DETECTED", "REVISION_WINDOW_OVERLAP"}
-                    else int(HTTPStatus.BAD_REQUEST)
-                )
+                if err.code in {"REVISION_CYCLE_DETECTED", "REVISION_WINDOW_OVERLAP"}:
+                    status = int(HTTPStatus.CONFLICT)
+                elif err.code == "SUPERSEDE_TARGET_NOT_FOUND":
+                    status = int(HTTPStatus.NOT_FOUND)
+                elif err.code in {
+                    "SUPERSEDE_ENGAGEMENT_SCOPE_MISMATCH",
+                    "SUPERSEDE_WORKPAPER_MISMATCH",
+                }:
+                    status = int(HTTPStatus.FORBIDDEN)
+                elif err.code == "QUERY_VERSION_PIN_DRIFT":
+                    status = int(HTTPStatus.CONFLICT)
+                else:
+                    status = int(HTTPStatus.BAD_REQUEST)
                 return (status, {"error": err.to_dict()})
             except ValueError as err:
                 return (
